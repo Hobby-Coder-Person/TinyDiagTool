@@ -1,19 +1,23 @@
 #pragma once
-#include "ProcessScanner.h"
+#include "Scanners/ProcessScanner.h"
 #include <algorithm>
 #include <vector>
 #include <functional>
 
 namespace Features::ProcessTool {
 
-    enum class SortColumn { PID, ParentPID, Priority, Name, Threads, Memory, CPU };
+    // Alias for cleaner code
+    using ProcessInfo = Scanners::ProcessInfo;
+    using GlobalStats = Scanners::GlobalStats;
+
+    enum class SortColumn { PID, ParentPID, Priority, Name, Threads, Memory, CPU, DiskRead, DiskWrite, Network, User };
 
     class ProcessModel {
     private:
-        ProcessScanner m_scanner;
+        Scanners::ProcessScanner m_scanner;
         std::vector<ProcessInfo> m_data;
-        SortColumn m_currentSortCol = SortColumn::PID;
-        bool m_currentSortAsc = true;
+        SortColumn m_currentSortCol = SortColumn::CPU;
+        bool m_currentSortAsc = false;
 
     public:
         void Refresh() {
@@ -23,7 +27,7 @@ namespace Features::ProcessTool {
 
         bool Kill(DWORD pid) {
             bool success = m_scanner.Kill(pid);
-            if (success) Refresh(); // Immediate refresh to remove dead row
+            if (success) Refresh();
             return success;
         }
 
@@ -40,38 +44,26 @@ namespace Features::ProcessTool {
         void ApplySort() {
             if (m_data.empty()) return;
 
-            // Define the comparator function type
             using Comparator = std::function<bool(const ProcessInfo&, const ProcessInfo&)>;
             Comparator comp;
 
-            // Select comparator ONCE, outside the loop
             switch (m_currentSortCol) {
-            case SortColumn::PID:
-                comp = [](const auto& a, const auto& b) { return a.pid < b.pid; }; break;
-            case SortColumn::ParentPID:
-                comp = [](const auto& a, const auto& b) { return a.parentPid < b.parentPid; }; break;
-            case SortColumn::Priority:
-                comp = [](const auto& a, const auto& b) { return a.priority < b.priority; }; break;
-            case SortColumn::Name:
-                comp = [](const auto& a, const auto& b) { return a.name < b.name; }; break;
-            case SortColumn::Threads:
-                comp = [](const auto& a, const auto& b) { return a.threadCount < b.threadCount; }; break;
-            case SortColumn::Memory:
-                comp = [](const auto& a, const auto& b) { return a.memoryUsageBytes < b.memoryUsageBytes; }; break;
-            case SortColumn::CPU:
-                comp = [](const auto& a, const auto& b) { return a.cpuPercent < b.cpuPercent; }; break;
-            default:
-                return;
+            case SortColumn::PID: comp = [](const auto& a, const auto& b) { return a.pid < b.pid; }; break;
+            case SortColumn::ParentPID: comp = [](const auto& a, const auto& b) { return a.parentPid < b.parentPid; }; break;
+            case SortColumn::Priority: comp = [](const auto& a, const auto& b) { return a.priority < b.priority; }; break;
+            case SortColumn::Name: comp = [](const auto& a, const auto& b) { return a.name < b.name; }; break;
+            case SortColumn::Threads: comp = [](const auto& a, const auto& b) { return a.threadCount < b.threadCount; }; break;
+            case SortColumn::Memory: comp = [](const auto& a, const auto& b) { return a.memoryUsageBytes < b.memoryUsageBytes; }; break;
+            case SortColumn::CPU: comp = [](const auto& a, const auto& b) { return a.cpuPercent < b.cpuPercent; }; break;
+            case SortColumn::DiskRead: comp = [](const auto& a, const auto& b) { return a.diskReadRate < b.diskReadRate; }; break;
+            case SortColumn::DiskWrite: comp = [](const auto& a, const auto& b) { return a.diskWriteRate < b.diskWriteRate; }; break;
+            case SortColumn::Network: comp = [](const auto& a, const auto& b) { return a.networkConnections < b.networkConnections; }; break;
+            case SortColumn::User: comp = [](const auto& a, const auto& b) { return a.user < b.user; }; break;
+            default: return;
             }
 
-            // Wrap with direction logic
-            if (m_currentSortAsc) {
-                std::sort(m_data.begin(), m_data.end(), comp);
-            }
-            else {
-                // Reverse sort
-                std::sort(m_data.begin(), m_data.end(), [&](const auto& a, const auto& b) { return comp(b, a); });
-            }
+            if (m_currentSortAsc) std::sort(m_data.begin(), m_data.end(), comp);
+            else std::sort(m_data.begin(), m_data.end(), [&](const auto& a, const auto& b) { return comp(b, a); });
         }
     };
 }

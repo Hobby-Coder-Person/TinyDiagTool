@@ -2,6 +2,7 @@
 #include <vector>
 #include <string>
 #include <windows.h>
+#include <algorithm>
 #include "../../Win32/Win32Defines.h"
 #include "../../Engine/Core/Utils.h"
 
@@ -12,6 +13,8 @@ namespace Features::ServiceTool {
         std::string displayName;
         std::string status;
         std::string startupType;
+        std::string binaryPath;     // [NEW] Path to the executable
+        std::string securityNote;   // [NEW] Warnings (Unquoted path, Suspicious location)
         DWORD pid;
         ServiceEntry() : pid(0) {}
     };
@@ -38,11 +41,14 @@ namespace Features::ServiceTool {
             }
         }
 
-        static std::string GetStartupType(SC_HANDLE hSCM, LPCWSTR lpServiceName) {
+        // [UPDATED] Gets both Startup Type and Binary Path to minimize API calls
+        static void GetServiceConfigInfo(SC_HANDLE hSCM, LPCWSTR lpServiceName, std::string& outStartup, std::string& outBinaryPath) {
             SC_HANDLE hService = ::OpenServiceW(hSCM, lpServiceName, SERVICE_QUERY_CONFIG);
-            if (!hService) return "";
+            if (!hService) {
+                outStartup = "Unknown";
+                return;
+            }
 
-            std::string result = "Unknown";
             DWORD bytesNeeded = 0;
             (void)::QueryServiceConfigW(hService, nullptr, 0, &bytesNeeded);
 
@@ -51,11 +57,37 @@ namespace Features::ServiceTool {
                 LPQUERY_SERVICE_CONFIGW pConfig = reinterpret_cast<LPQUERY_SERVICE_CONFIGW>(buffer.data());
 
                 if (::QueryServiceConfigW(hService, pConfig, bytesNeeded, &bytesNeeded)) {
-                    result = StartupTypeToString(pConfig->dwStartType);
+                    outStartup = StartupTypeToString(pConfig->dwStartType);
+                    if (pConfig->lpBinaryPathName) {
+                        outBinaryPath = Engine::Core::StringUtils::WideToUtf8(pConfig->lpBinaryPathName);
+                    }
                 }
             }
             ::CloseServiceHandle(hService);
-            return result;
+        }
+
+        // [ATLAS IMPLEMENTATION] Analyze path for persistence tricks and misconfigurations
+        static std::string AnalyzeSecurity(const std::string& binaryPath) {
+            if (binaryPath.empty()) return "";
+            std::string alerts = "";
+            std::string lowerPath = binaryPath;
+            std::transform(lowerPath.begin(), lowerPath.end(), lowerPath.begin(), ::tolower);
+
+            // 1. Check for Unquoted Service Paths (Space exists, but no quotes)
+            // A path like C:\Program Files\App.exe without quotes is vulnerable to interception.
+            if (binaryPath.find(' ') != std::string::npos && binaryPath.front() != '"') {
+                alerts += "[!] Unquoted Path ";
+            }
+
+            // 2. Check for Suspicious Locations (Persistence Indicators)
+            // Legitimate services rarely run from Temp, AppData, or Public
+            if (lowerPath.find("\\appdata\\") != std::string::npos ||
+                lowerPath.find("\\temp\\") != std::string::npos ||
+                lowerPath.find("\\users\\public\\") != std::string::npos) {
+                alerts += "[!!] Suspicious Location ";
+            }
+
+            return alerts;
         }
 
     public:
@@ -91,7 +123,11 @@ namespace Features::ServiceTool {
                     entry.displayName = Engine::Core::StringUtils::WideToUtf8(pServices[i].lpDisplayName);
                     entry.pid = pServices[i].ServiceStatusProcess.dwProcessId;
                     entry.status = StatusToString(pServices[i].ServiceStatusProcess.dwCurrentState);
-                    entry.startupType = GetStartupType(hSCM, pServices[i].lpServiceName);
+
+                    // [UPDATED] Fetch Path and Analyze
+                    GetServiceConfigInfo(hSCM, pServices[i].lpServiceName, entry.startupType, entry.binaryPath);
+                    entry.securityNote = AnalyzeSecurity(entry.binaryPath);
+
                     results.push_back(entry);
                 }
             }
@@ -138,7 +174,6 @@ namespace Features::ServiceTool {
             SC_HANDLE hSCM = ::OpenSCManager(nullptr, nullptr, SC_MANAGER_CONNECT);
             if (!hSCM) return;
 
-            // We need SERVICE_CHANGE_CONFIG rights
             SC_HANDLE hService = ::OpenServiceW(hSCM, wName.c_str(), SERVICE_CHANGE_CONFIG);
             if (hService) {
                 if (::ChangeServiceConfigW(hService, SERVICE_NO_CHANGE, startType, SERVICE_NO_CHANGE, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {

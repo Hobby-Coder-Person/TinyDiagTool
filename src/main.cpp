@@ -1,5 +1,6 @@
-#include "Engine/Application.h"
-#include "Engine/Framework/ToolRegistry.h"
+#include "Application/Application.h" 
+#include "Features/HardwareTool/HardwareView.h"
+#include "Framework/ToolRegistry.h"
 #include <memory>
 
 namespace Features::ProcessTool {
@@ -8,24 +9,41 @@ namespace Features::ProcessTool {
 namespace Features::ServiceTool {
     std::unique_ptr<Engine::Framework::IDiagnosticTool> CreateServiceTool();
 }
-// ADD THIS:
-namespace Features::HardwareTool {
-    std::unique_ptr<Engine::Framework::IDiagnosticTool> CreateHardwareTool();
+namespace Features::InputTool {
+    std::unique_ptr<Engine::Framework::IDiagnosticTool> CreateInputTool();
 }
-// Definition of the factory function (needed if not linking the view.cpp properly, 
-// but usually this goes in HardwareView.cpp. Add the factory there!)
+namespace Features::WindowTool {
+    std::unique_ptr<Engine::Framework::IDiagnosticTool> CreateWindowTool();
+}
+// [NEW] Autorun Tool Factory
+namespace Features::AutorunTool {
+    std::unique_ptr<Engine::Framework::IDiagnosticTool> CreateAutorunTool();
+}
 
 int main(int, char**)
 {
+    // Initialize Registry
     auto& registry = Engine::Framework::ToolRegistry::Get();
 
     registry.Register(Features::ProcessTool::CreateProcessTool);
+    registry.Register(Features::WindowTool::CreateWindowTool);
     registry.Register(Features::ServiceTool::CreateServiceTool);
-    // ADD THIS:
     registry.Register(Features::HardwareTool::CreateHardwareTool);
+    registry.Register(Features::InputTool::CreateInputTool);
 
+    // [NEW] Register Autorun Tool
+    registry.Register(Features::AutorunTool::CreateAutorunTool);
+
+    // Create App
     Engine::Application app(L"Tiny Diag Tool", 1280, 800);
+
+    // Tools are created here
+    auto tools = registry.CreateAllTools();
+
+    // Run Main Loop
     app.Run();
+
+    tools.clear();
 
     return 0;
 }

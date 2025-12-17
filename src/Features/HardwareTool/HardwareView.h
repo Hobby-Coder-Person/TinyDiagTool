@@ -5,6 +5,9 @@
 
 namespace Features::HardwareTool {
 
+    // Factory Function
+    std::unique_ptr<Engine::Framework::IDiagnosticTool> CreateHardwareTool();
+
     class HardwareView : public Engine::Framework::IDiagnosticTool {
     public:
         void Init(Engine::Framework::AppContext* ctx) override;
@@ -13,6 +16,6 @@ namespace Features::HardwareTool {
         void Draw() override;
 
     private:
-        std::unique_ptr<HardwareScanner> m_scanner;
+        std::shared_ptr<HardwareScanner> m_scanner;
     };
 }

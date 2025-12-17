@@ -25,10 +25,6 @@ namespace Engine {
         void CreateRenderTarget();
         void CleanupRenderTarget();
 
-        // FIX: Declaring these members so Application.cpp can implement them
-        void RenderLayout(const std::vector<std::unique_ptr<Framework::IDiagnosticTool>>& tools, Framework::IDiagnosticTool*& activeTool);
-        void DrawLogger();
-
     private:
         std::wstring m_title;
         int m_width;

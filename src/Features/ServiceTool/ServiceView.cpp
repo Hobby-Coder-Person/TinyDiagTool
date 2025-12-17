@@ -37,10 +37,8 @@ namespace Features::ServiceTool {
                 ImGui::TextColored(ImVec4(1, 0.5f, 0.5f, 1), "WARNING: Running without Administrator privileges. Service control is disabled.");
                 ImGui::SameLine();
                 if (ImGui::Button("Restart as Admin")) {
-                    // Requires an HWND, we can get it from a global or pass it in Context. 
-                    // For now, passing NULL relies on current active window behavior or might fail silently.
-                    // Ideally, pass m_hwnd via AppContext.
-                    Win32::Security::RestartAsAdmin(NULL);
+                    HWND hwnd = m_context ? (HWND)m_context->mainHwnd : NULL;
+                    Win32::Security::RestartAsAdmin(hwnd);
                 }
                 ImGui::EndChild();
                 ImGui::PopStyleColor();
