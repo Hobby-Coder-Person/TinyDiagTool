@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
@@ -23,7 +23,7 @@ jobs:
       - name: Checksum
         shell: pwsh
         run: (Get-FileHash target\release\TinyDiagTool.exe).Hash.ToLower() + "  TinyDiagTool.exe" | Set-Content target\release\TinyDiagTool.exe.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TinyDiagTool
           path: |
@@ -37,8 +37,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: TinyDiagTool
           path: out

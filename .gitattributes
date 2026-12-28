@@ -1,2 +1,2 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Text files have the same line endings everywhere; the format check needs that.
+* text=auto eol=lf
