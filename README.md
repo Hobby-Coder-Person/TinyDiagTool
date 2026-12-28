@@ -52,8 +52,21 @@ Start-Process .\TinyDiagTool.exe '--report C:\Temp\report.html' -Wait
 | `--check` | Print the findings only. Exit code 0: nothing important, 2: warnings, 3: critical findings |
 | `--days N` | How far to look back in the event log, default 7 |
 | `--page NAME` | Open the window on a page, e.g. `storage` |
+| `--serve` | Answer requests from another program, see [below](#for-other-programs-and-ai-agents) |
 
 A report contains the computer name, serial numbers, user names and installed software. Treat it as confidential.
+
+## For other programs and AI agents
+
+[TinyDiagTool-MCP](https://github.com/Hobby-Coder-Person/Jacks-MCPs/tree/main/TinyDiagTool-MCP) lets AI agents diagnose, profile and repair a PC with TDT.
+
+It uses `--serve`, which reads one JSON request per line from standard input and writes one answer per line:
+
+```json
+{"id": 1, "method": "profile", "params": {"seconds": 10}}
+```
+
+The methods are listed in [src/serve.rs](src/serve.rs). There is no network port: only the program that started TDT can send requests. Actions such as ending a process are carried out without a question, so the calling program has to ask the user.
 
 ## Settings
 

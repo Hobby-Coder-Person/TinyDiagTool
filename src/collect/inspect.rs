@@ -5,6 +5,7 @@ use crate::sys::{Handle, err_text, from_wide, wide};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 use windows::Win32::Foundation::*;
@@ -317,7 +318,7 @@ impl NameResolver {
     /// Takes ownership of `h`.
     fn resolve(&mut self, h: HANDLE) -> Option<String> {
         self.tx.send(h.0 as isize).ok()?;
-        match self.rx.recv_timeout(Duration::from_millis(150)) {
+        match self.rx.recv_timeout(Duration::from_millis(100)) {
             Ok(n) => n,
             Err(_) => {
                 *self = NameResolver::new();
@@ -362,7 +363,7 @@ pub fn dos_path(nt: &str, vols: &[(String, String)]) -> String {
 
 /// Handles of one process, or of all when `pid` is `None`. `filter` matches
 /// the name, case-insensitive.
-pub fn handles(pid: Option<u32>, filter: &str, cancel: &dyn Fn() -> bool) -> Res<Vec<OpenHandle>> {
+pub fn handles(pid: Option<u32>, filter: &str, cancel: &(dyn Fn() -> bool + Sync)) -> Res<Vec<OpenHandle>> {
     const SYSTEM_EXTENDED_HANDLE_INFORMATION: u32 = 64;
     if let Some(p) = pid {
         open(p, PROCESS_DUP_HANDLE)?;
@@ -377,21 +378,42 @@ pub fn handles(pid: Option<u32>, filter: &str, cancel: &dyn Fn() -> bool) -> Res
     let names: HashMap<u32, String> = super::process::list_basic().into_iter().map(|p| (p.pid, p.name)).collect();
     let vols = volumes();
     let filter = filter.to_lowercase();
-    let me = unsafe { GetCurrentProcess() };
     let own = std::process::id();
+    let wanted: Vec<(usize, &RawHandle)> =
+        raw.iter().enumerate().filter(|(_, e)| pid.map_or(e.pid as u32 != own && e.pid != 4, |want| want as usize == e.pid)).collect();
+    // A busy computer has hundreds of pipes that do not answer. Several threads share the waiting.
+    let next = AtomicUsize::new(0);
+    let threads = if wanted.len() < 512 { 1 } else { 12 };
+    let mut out: Vec<(usize, OpenHandle)> = std::thread::scope(|s| {
+        let work = || resolve_handles(&wanted, &next, &names, &vols, &filter, cancel);
+        let all: Vec<_> = (0..threads).map(|_| s.spawn(work)).collect();
+        all.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()
+    });
+    out.sort_unstable_by_key(|x| x.0);
+    Ok(out.into_iter().map(|x| x.1).collect())
+}
+
+fn resolve_handles(
+    wanted: &[(usize, &RawHandle)],
+    next: &AtomicUsize,
+    names: &HashMap<u32, String>,
+    vols: &[(String, String)],
+    filter: &str,
+    cancel: &(dyn Fn() -> bool + Sync),
+) -> Vec<(usize, OpenHandle)> {
+    const BATCH: usize = 64;
+    let me = unsafe { GetCurrentProcess() };
     let mut resolver = NameResolver::new();
     let mut types: HashMap<u16, String> = HashMap::new();
     let mut open_procs: HashMap<u32, Option<Handle>> = HashMap::new();
     let mut out = Vec::new();
 
-    for (i, e) in raw.iter().enumerate() {
-        if i % 256 == 0 && cancel() {
-            break;
-        }
+    let batches = std::iter::from_fn(|| {
+        let at = next.fetch_add(BATCH, Ordering::Relaxed);
+        (at < wanted.len() && !cancel()).then(|| &wanted[at..wanted.len().min(at + BATCH)])
+    });
+    for &(i, e) in batches.flatten() {
         let p = e.pid as u32;
-        if pid.is_some_and(|want| want != p) || (pid.is_none() && (p == own || p == 4)) {
-            continue;
-        }
         let Some(proc) = open_procs.entry(p).or_insert_with(|| open(p, PROCESS_DUP_HANDLE).ok()) else { continue };
         let mut dup = HANDLE::default();
         let ok = unsafe { DuplicateHandle(proc.raw(), HANDLE(e.value as *mut _), me, &mut dup, 0, false, DUPLICATE_SAME_ACCESS) };
@@ -410,14 +432,14 @@ pub fn handles(pid: Option<u32>, filter: &str, cancel: &dyn Fn() -> bool) -> Res
             drop(Handle(dup));
             names.get(&target).map(|n| format!("{n} ({target})")).unwrap_or_default()
         } else {
-            resolver.resolve(dup).map(|n| dos_path(&n, &vols)).unwrap_or_default()
+            resolver.resolve(dup).map(|n| dos_path(&n, vols)).unwrap_or_default()
         };
-        if !filter.is_empty() && !name.to_lowercase().contains(&filter) {
+        if !filter.is_empty() && !name.to_lowercase().contains(filter) {
             continue;
         }
-        out.push(OpenHandle { pid: p, process: names.get(&p).cloned().unwrap_or_default(), value: e.value as u64, kind, name });
+        out.push((i, OpenHandle { pid: p, process: names.get(&p).cloned().unwrap_or_default(), value: e.value as u64, kind, name }));
     }
-    Ok(out)
+    out
 }
 
 pub fn close_handle(pid: u32, value: u64) -> Res<()> {

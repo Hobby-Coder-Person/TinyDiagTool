@@ -27,7 +27,7 @@ pub struct User {
 
 pub fn users() -> Vec<User> {
     let admins = administrators();
-    let host = std::env::var("COMPUTERNAME").unwrap_or_default();
+    let host = crate::sys::computer_name();
     let mut out = Vec::new();
     let mut resume = 0u32;
     loop {

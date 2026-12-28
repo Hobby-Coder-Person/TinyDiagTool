@@ -14,6 +14,7 @@ Without options the window opens.
   --check           Print the findings only
   --days N          How far to look back in the event log (default 7)
   --page NAME       Open the window on a page, e.g. --page storage
+  --serve           Answer requests as lines of JSON, for other programs
   --version         Show the version
   --help            Show this text
 
@@ -33,13 +34,15 @@ pub struct Options {
     pub check: bool,
     pub days: u32,
     pub page: Option<String>,
+    /// Pipe names, or empty for standard input and output.
+    pub serve: Option<String>,
     pub help: bool,
     pub version: bool,
 }
 
 impl Options {
     pub fn headless(&self) -> bool {
-        self.report.is_some() || self.json || self.check || self.help || self.version
+        self.report.is_some() || self.serve.is_some() || self.json || self.check || self.help || self.version
     }
 }
 
@@ -63,6 +66,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
             }
             "--days" => o.days = value()?.parse().ok().filter(|d| (1..=3650).contains(d)).ok_or("--days needs a number from 1 to 3650.")?,
             "--page" => o.page = Some(value()?.to_lowercase()),
+            "--serve" => o.serve = Some(inline.clone().unwrap_or_default()),
             "--json" => o.json = true,
             "--check" => o.check = true,
             "--help" | "-h" | "/?" => o.help = true,
@@ -87,6 +91,9 @@ pub fn run(o: &Options) -> i32 {
     if o.version {
         out(env!("CARGO_PKG_VERSION"));
         return 0;
+    }
+    if let Some(p) = &o.serve {
+        return crate::serve::run(Some(p.as_str()).filter(|p| !p.is_empty()));
     }
     let s = report::collect(o.days, &|_| {});
     if let Some(p) = &o.report {
@@ -126,6 +133,7 @@ mod tests {
         let o = p("--report C:\\a.HTML --days=30 --check").unwrap();
         assert!(o.report.is_some() && o.days == 30 && o.check && o.headless());
         assert!(!p("--page Storage").unwrap().headless());
+        assert!(p("--serve").unwrap().headless() && p("--serve").unwrap().serve.unwrap().is_empty());
         assert_eq!(p("--page Storage").unwrap().page.unwrap(), "storage");
         for bad in ["--report", "--report a.txt", "--days 0", "--days x", "--nope", "file"] {
             assert!(p(bad).is_err(), "{bad}");

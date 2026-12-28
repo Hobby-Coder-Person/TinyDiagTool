@@ -138,7 +138,7 @@ impl Live {
     }
 }
 
-struct Meters {
+pub struct Meters {
     cpu: CpuMeter,
     gpu: Option<GpuMeter>,
     procs: Sampler,
@@ -151,8 +151,14 @@ struct Meters {
     last: Instant,
 }
 
+impl Default for Meters {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Meters {
-    fn new() -> Meters {
+    pub fn new() -> Meters {
         Meters {
             cpu: CpuMeter::default(),
             gpu: GpuMeter::new(),
@@ -167,7 +173,7 @@ impl Meters {
         }
     }
 
-    fn sample(&mut self) -> Frame {
+    pub fn sample(&mut self) -> Frame {
         let secs = self.last.elapsed().as_secs_f64().max(0.05);
         self.last = Instant::now();
         // Notice disks that were plugged in.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.0
+
+### Added
+
+- `--serve`: other programs can ask for single pieces of data, measure performance over time and run actions, as lines of JSON. [TinyDiagTool-MCP](https://github.com/Hobby-Coder-Person/Jacks-MCPs/tree/main/TinyDiagTool-MCP) uses it to let AI agents work with TDT.
+
+### Fixed
+
+- The computer name was missing when TDT was started without the usual environment variables
+- Searching the open handles of all processes took half a minute on a busy computer
+
 ## 2.0.0
 
 Rewritten in Rust with a new interface.

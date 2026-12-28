@@ -118,6 +118,15 @@ pub fn expand_env(s: &str) -> String {
     }
 }
 
+/// Asks Windows itself: a program that starts TDT may leave out environment variables.
+pub fn computer_name() -> String {
+    use windows::Win32::System::SystemInformation::{ComputerNameNetBIOS, GetComputerNameExW};
+    let mut b = [0u16; 64];
+    let mut n = b.len() as u32;
+    let ok = unsafe { GetComputerNameExW(ComputerNameNetBIOS, Some(windows::core::PWSTR(b.as_mut_ptr())), &mut n) }.is_ok();
+    if ok { from_wide(&b) } else { String::new() }
+}
+
 pub fn windows_dir() -> String {
     std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into())
 }

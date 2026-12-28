@@ -119,7 +119,7 @@ pub fn uptime_secs() -> u64 {
 pub fn system() -> System {
     let mut s = System::default();
     (s.os, s.build) = os_version();
-    s.computer = std::env::var("COMPUTERNAME").unwrap_or_default();
+    s.computer = crate::sys::computer_name();
     s.installed = read_u32(HKLM, NT, "InstallDate").unwrap_or(0) as i64;
     const CPU: &str = "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0";
     s.cpu = read_str(HKLM, CPU, "ProcessorNameString").unwrap_or_default().trim().to_owned();
